@@ -29,6 +29,7 @@ use DOMDocument;
 use Fisharebest\Webtrees\Auth;
 use Fisharebest\Webtrees\Contracts\UserInterface;
 use Fisharebest\Webtrees\Date;
+use Fisharebest\Webtrees\DB;
 use Fisharebest\Webtrees\Date\AbstractCalendarDate;
 use Fisharebest\Webtrees\GedcomRecord;
 use Fisharebest\Webtrees\Http\Exceptions\HttpAccessDeniedException;
@@ -38,7 +39,7 @@ use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Repository;
 use Fisharebest\Webtrees\Tree;
 use Fisharebest\Webtrees\Webtrees;
-use Illuminate\Database\Capsule\Manager as DB;
+use Illuminate\Database\Capsule\Manager as IlluminateDB;
 use Illuminate\Support\Collection;
 
 use RuntimeException;
@@ -382,16 +383,31 @@ class Functions extends \Jefferson49\Webtrees\Helpers\Functions
         }
 
         // Code from: Fisharebest\Webtrees\Module\RepositoryListModule
-        $repositories = DB::table('other')
-            ->where('o_file', '=', $tree->id())
-            ->where('o_type', '=', Repository::RECORD_TYPE)
-            ->get()
-            ->map(Registry::repositoryFactory()->mapper($tree))
-            ->filter(GedcomRecord::accessFilter());
+        // Last check: 2026-11-28
+
+        if (version_compare(Webtrees::VERSION, '2.3', '>=')) {
+                $repositories = DB::query()
+                ->select('*')
+                ->from('other')
+                ->whereEqual('o_file', $tree->id())
+                ->whereEqual('o_type', Repository::RECORD_TYPE)
+                ->get(\stdClass::class, Collection::class)
+                ->map(Registry::repositoryFactory()->mapper($tree))
+                ->filter(GedcomRecord::accessFilter());
+        }
+        else {
+            $repositories = IlluminateDB::table('other')
+                ->where('o_file', '=', $tree->id())
+                ->where('o_type', '=', Repository::RECORD_TYPE)
+                ->get()
+                ->map(Registry::repositoryFactory()->mapper($tree))
+                ->filter(GedcomRecord::accessFilter());
+        }
 
         foreach ($repositories as $repository) {
             return $repository->xref();
         }
+
         return '';
     }
 

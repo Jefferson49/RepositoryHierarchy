@@ -25,12 +25,14 @@ declare(strict_types=1);
 
 namespace Jefferson49\Webtrees\Module\RepositoryHierarchy;
 
+use Fisharebest\Collection\Collection;
 use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Services\IndividualFactsService;
 use Fisharebest\Webtrees\Services\LinkedRecordService;
 use Fisharebest\Webtrees\Services\ModuleService;
 use Fisharebest\Webtrees\Validator;
-use Illuminate\Support\Collection;
+use Fisharebest\Webtrees\Webtrees;
+use Illuminate\Support\Collection as IlluminateCollection;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
@@ -62,10 +64,12 @@ class DeleteSourceCitation implements RequestHandlerInterface
         $linked_record_service = new LinkedRecordService();
         $individual_facts_service = new IndividualFactsService($linked_record_service, $module_service);
 
+        $empty_collection = version_compare(Webtrees::VERSION, '2.3', '>=') ? new Collection : new IlluminateCollection;
+
         if ($xref_type === 'INDI') {
             $individual  = Registry::individualFactory()->make($xref, $tree);
             $facts = $individual->facts();
-            $family_facts = $individual_facts_service->familyFacts($individual, new Collection);
+            $family_facts = $individual_facts_service->familyFacts($individual, $empty_collection);
             $facts = $facts->merge($family_facts);
         }
         elseif ($xref_type === 'FAM') {
@@ -73,7 +77,7 @@ class DeleteSourceCitation implements RequestHandlerInterface
             $facts = $family->facts();
         }
         else {
-            $facts = new Collection;
+            $facts = $empty_collection;
         }
 
         foreach ($facts as $fact) {

@@ -35,10 +35,12 @@ namespace Jefferson49\Webtrees\Module\RepositoryHierarchy;
 
 use Exception;
 use Fig\Http\Message\RequestMethodInterface;
+use Fisharebest\Collection\Collection;
 use Fisharebest\Webtrees\Auth;
 use Fisharebest\Webtrees\Contracts\ElementInterface;
 use Fisharebest\Webtrees\Contracts\UserInterface;
 use Fisharebest\Webtrees\Date;
+use Fisharebest\Webtrees\DB;
 use Fisharebest\Webtrees\FlashMessages;
 use Fisharebest\Webtrees\GedcomRecord;
 use Fisharebest\Webtrees\Http\Middleware\AuthAdministrator;
@@ -64,8 +66,8 @@ use Fisharebest\Webtrees\Tree;
 use Fisharebest\Webtrees\Validator;
 use Fisharebest\Webtrees\View;
 use Fisharebest\Webtrees\Webtrees;
-use Illuminate\Database\Capsule\Manager as DB;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Capsule\Manager as IlluminateDB;
+use Illuminate\Support\Collection as IlluminateCollection;
 use Jefferson49\Webtrees\Helpers\ClassName;
 use Jefferson49\Webtrees\Http\Middleware\RequireHttpPostMethod;
 use Jefferson49\Webtrees\Internationalization\MoreI18N;
@@ -264,10 +266,10 @@ class RepositoryHierarchy extends AbstractModule implements
     public array $iso_date_range_text_of_source;
 
     //All source facts, which can be shown within source citations
-    public static Collection $ALL_SOURCE_FACTS_IN_CITATIONS;
+    public static IlluminateCollection $ALL_SOURCE_FACTS_IN_CITATIONS;
 
     //All source facts, which can be expanded within source citations
-    public static Collection $EXPANDABLE_SOURCE_FACTS_IN_CITATIONS;
+    public static IlluminateCollection $EXPANDABLE_SOURCE_FACTS_IN_CITATIONS;
 
     /**
      * Constructor
@@ -309,12 +311,12 @@ class RepositoryHierarchy extends AbstractModule implements
         $this->iso_date_range_text_of_source = [];
 
         //Initialization of the custom view list
-        $this->custom_view_list = new Collection;
+        $this->custom_view_list = new IlluminateCollection;
 
         $ignore_facts = ['TITL', 'CHAN'];
 
         //Initialization of all source facts, which can be shown within source citations
-        self::$ALL_SOURCE_FACTS_IN_CITATIONS = Collection::make(Registry::elementFactory()->make('SOUR')->subtags())
+        self::$ALL_SOURCE_FACTS_IN_CITATIONS = IlluminateCollection::make(Registry::elementFactory()->make('SOUR')->subtags())
         ->filter(static fn (string $value, string $key): bool => !in_array($key, $ignore_facts, true))
         ->mapWithKeys(static fn (string $value, string $key): array => [$key => 'SOUR:' . $key])
         ->map(static fn (string $tag): ElementInterface => Registry::elementFactory()->make($tag))
@@ -329,7 +331,7 @@ class RepositoryHierarchy extends AbstractModule implements
         }
 
         //Initialization of source facts, which can expanded within source citations
-        self::$EXPANDABLE_SOURCE_FACTS_IN_CITATIONS = Collection::make([
+        self::$EXPANDABLE_SOURCE_FACTS_IN_CITATIONS = IlluminateCollection::make([
             'REPO'  => MoreI18N::xlate('Repository'),
             'OBJE'  => MoreI18N::xlate('Media object'),
             'DATA'  => MoreI18N::xlate('Data'),
@@ -628,13 +630,28 @@ class RepositoryHierarchy extends AbstractModule implements
     public function listIsEmpty(Tree $tree): bool
     {
         // Code from: Fisharebest\Webtrees\Module\RepositoryListModule
-        return DB::table('other')
-            ->where('o_file', '=', $tree->id())
-            ->where('o_type', '=', Repository::RECORD_TYPE)
-            ->get()
-            ->map(Registry::repositoryFactory()->mapper($tree))
-            ->filter(GedcomRecord::accessFilter())
-            ->isEmpty();
+        // Last check: 2026-11-28
+
+        if (version_compare(Webtrees::VERSION, '2.3', '>=')) {
+                return DB::query()
+                ->select('*')
+                ->from('other')
+                ->whereEqual('o_file', $tree->id())
+                ->whereEqual('o_type', Repository::RECORD_TYPE)
+                ->get(\stdClass::class, Collection::class)
+                ->map(Registry::repositoryFactory()->mapper($tree))
+                ->filter(GedcomRecord::accessFilter())
+                ->isEmpty();
+        }
+        else {
+            return IlluminateDB::table('other')
+                ->where('o_file', '=', $tree->id())
+                ->where('o_type', '=', Repository::RECORD_TYPE)
+                ->get()
+                ->map(Registry::repositoryFactory()->mapper($tree))
+                ->filter(GedcomRecord::accessFilter())
+                ->isEmpty();
+        }
     }
 
     /**
@@ -801,9 +818,9 @@ class RepositoryHierarchy extends AbstractModule implements
      * @param Tree                 $tree
      * @param array<string,string> $params
      *
-     * @return Collection<int,object>
+     * @return Collection<string>|IlluminateCollection<int,string>|null
      */
-    protected function sourcesToFix(Tree $tree, array $params): ?Collection
+    protected function sourcesToFixGeneric(Tree $tree, array $params)
     {
         if ($params[CallNumberCategory::VAR_CATEGORY_NAME] === '' || $params[self::VAR_DATA_FIX_CATEGORY_NAME_REPLACE] === '') {
             return null;
@@ -811,10 +828,18 @@ class RepositoryHierarchy extends AbstractModule implements
 
         $search = '%' . addcslashes($params[CallNumberCategory::VAR_CATEGORY_FULL_NAME], '\\%_') . '%';
 
-        return  $this->sourcesToFixQuery($tree, $params)
-            ->where('s_file', '=', $tree->id())
-            ->where('s_gedcom', 'LIKE', $search)
-            ->pluck('s_id');
+        if (version_compare(Webtrees::VERSION, '2.3', '>=')) {
+            return $this->sourcesToFixQuery($tree, $params)
+                ->whereEqual('s_file', $tree->id())
+                ->whereLike('s_gedcom', $search)
+                ->pluck('s_id', null, Collection::class);
+        }
+        else {
+            return $this->sourcesToFixQuery($tree, $params)
+                ->where('s_file', '=', $tree->id())
+                ->where('s_gedcom', 'LIKE', $search)
+                ->pluck('s_id');
+        }
     }
 
     /**
@@ -926,11 +951,11 @@ class RepositoryHierarchy extends AbstractModule implements
     /**
      * Sorting sources by call number
      *
-     * @param Collection $sources
+     * @param Collection|IlluminateCollection $sources
      *
-     * @return Collection
+     * @return Collection|IlluminateCollection
      */
-    public function sortSourcesByCallNumber(Collection $sources): Collection
+    public function sortSourcesByCallNumber($sources)
     {
         return $sources->sort(
             function (Source $source1, Source $source2) {
@@ -942,13 +967,13 @@ class RepositoryHierarchy extends AbstractModule implements
     /**
      * Create source data tables
      *
-     * @param Collection  $sources
-     * @param Repository  $repository
-     * @param ?Repository $meta_repository
+     * @param Collection|IlluminateCollection $sources
+     * @param Repository                      $repository
+     * @param ?Repository                     $meta_repository
      *
      * @return void
      */
-    private function createDataTablesForSources(Collection $sources, Repository $repository, ?Repository $meta_repository = null): void
+    private function createDataTablesForSources($sources, Repository $repository, ?Repository $meta_repository = null): void
     {
         if ($meta_repository === null) {
             $meta_repository = $repository;
@@ -1455,7 +1480,8 @@ class RepositoryHierarchy extends AbstractModule implements
             }
 
             //Find all sources linked to the repository
-            $linked_record_service = new LinkedRecordService();
+            /** @var LinkedRecordService $linked_record_service */
+            $linked_record_service = Functions::getFromContainer(LinkedRecordService::class);
             $linked_sources = $linked_record_service->linkedSources($repository);
 
             //Add linked sources of meta repository (if available)

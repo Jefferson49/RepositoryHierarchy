@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace Jefferson49\Webtrees\Module\RepositoryHierarchy;
 
+use Fisharebest\Collection\Collection;
 use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Services\IndividualFactsService;
 use Fisharebest\Webtrees\Services\LinkedRecordService;
 use Fisharebest\Webtrees\Services\ModuleService;
 use Fisharebest\Webtrees\Session;
 use Fisharebest\Webtrees\Tree;
+use Fisharebest\Webtrees\Webtrees;
 use Jefferson49\Webtrees\Helpers\Functions;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Collection as IlluminateCollection;
 
 /**
  * @var string $gedcom
@@ -31,6 +33,9 @@ $facts = [];
 $xref = '';
 $xref_type = '';
 
+$empty_collection = version_compare(Webtrees::VERSION, '2.3', '>=') ? new Collection : new IlluminateCollection;
+
+
 //Check if individual or family view and wether editable
 //Decide whether to show copy source citation icon
 
@@ -44,7 +49,7 @@ if ((Session::get($repository_hierarchy->name() . RepositoryHierarchy::LAST_PAGE
         $showCopySourceCitationIcon = $can_edit && boolval($repository_hierarchy->getPreference(RepositoryHierarchy::PREF_ENABLE_COPY_PASTE_CITATIONS, '0'));
         $xref = $individual->xref();
         $facts = $individual->facts();
-        $family_facts = $individual_facts_service->familyFacts($individual, new Collection);
+        $family_facts = $individual_facts_service->familyFacts($individual, $empty_collection);
         $facts = $facts->merge($family_facts);
         $xref_type = 'INDI';
     }

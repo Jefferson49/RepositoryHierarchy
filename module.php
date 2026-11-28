@@ -34,6 +34,14 @@ declare(strict_types=1);
 
 namespace Jefferson49\Webtrees\Module\RepositoryHierarchy;
 
+use Fisharebest\Webtrees\Webtrees;
+
+
 require_once __DIR__ . '/autoload.php';
 
-return new RepositoryHierarchy();
+if (version_compare(Webtrees::VERSION, '2.3.0', '>=')) {
+    return new RepositoryHierarchy23();
+}
+else {
+    return new RepositoryHierarchy22();
+}

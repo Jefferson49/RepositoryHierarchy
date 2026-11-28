@@ -30,7 +30,7 @@ use Fisharebest\Webtrees\Date;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Source;
 use Fisharebest\Webtrees\Tree;
-use Illuminate\Support\Collection;
+
 use RuntimeException;
 
 use function md5;
@@ -392,7 +392,7 @@ class CallNumberCategory
      * @param $stream
      * @param CallNumberCategory $category
      *
-     * @return Collection
+     * @return void
      */
     public static function writeCallNumberCategoryTitleToStream($stream, CallNumberCategory $category): void
     {
