@@ -123,7 +123,7 @@ class DownloadService
 
         return $response_factory->createResponse()
             ->withBody($stream)
-            ->withHeader('content-type', 'text/xml; charset=' . UTF8::NAME)
+            ->withHeader('content-type', 'text/xml; charset=UTF-8')
             ->withHeader('content-disposition', 'attachment; filename="' . addcslashes($filename, '"') . '.xml"');
     }
 
@@ -162,19 +162,19 @@ class DownloadService
 
         return $response_factory->createResponse()
             ->withBody($stream)
-            ->withHeader('content-type', 'text/html; charset=' . UTF8::NAME)
+            ->withHeader('content-type', 'text/html; charset=UTF-8')
             ->withHeader('content-disposition', 'attachment; filename="' . addcslashes($filename, '"') . '.html"');
     }
 
     /**
      * Return response to download a PDF file
      *
-     * @param PdfRenderer $pdf
-     * @param string      $filename Name of download file without extension
+     * @param string $data
+     * @param string $filename Name of download file without extension
      *
      * @return ResponseInterface
      */
-    public function responseForPdfDownload(PdfRenderer $pdf, string $filename): ResponseInterface
+    public function responseForPdfDownload(string $data, string $filename): ResponseInterface
     {
         $stream = fopen('php://memory', 'wb+');
 
@@ -183,10 +183,10 @@ class DownloadService
         }
 
         //Write pdf to stream
-        $bytes_written = fwrite($stream, $pdf->tcpdf->Output('doc.pdf', 'S'));
+        $bytes_written = fwrite($stream, $data);
 
-        if ($bytes_written !== strlen($pdf->tcpdf->Output('doc.pdf', 'S'))) {
-            throw new RuntimeException('Unable to write to stream.  Perhaps the disk is full?');
+        if ($bytes_written !== strlen($data)) {
+            throw new RuntimeException('Unable to write to stream. Perhaps the disk is full?');
         }
 
         if (rewind($stream) === false) {
@@ -201,7 +201,7 @@ class DownloadService
 
         return $response_factory->createResponse()
             ->withBody($stream)
-            ->withHeader('content-type', 'application/pdf; charset=' . UTF8::NAME)
+            ->withHeader('content-type', 'application/pdf; charset==UTF-8')
             ->withHeader('content-disposition', 'attachment; filename="' . addcslashes($filename, '"') . '.pdf"');
     }
 }

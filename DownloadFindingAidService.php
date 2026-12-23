@@ -25,11 +25,16 @@ declare(strict_types=1);
 
 namespace Jefferson49\Webtrees\Module\RepositoryHierarchy;
 
+use Com\Tecnick\Pdf\Tcpdf;
 use Fisharebest\Localization\Locale;
 use Fisharebest\Webtrees\Contracts\UserInterface;
+use Fisharebest\Webtrees\Enums\TextDirection;
 use Fisharebest\Webtrees\Factories\LanguageFactory;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Registry;
+use Fisharebest\Webtrees\Report\Config;
+use Fisharebest\Webtrees\Report\PageOrientation;
+use Fisharebest\Webtrees\Report\PaperSize;
 use Fisharebest\Webtrees\Report\PdfRenderer;
 use Fisharebest\Webtrees\Webtrees;
 use Psr\Http\Message\ResponseInterface;
@@ -126,22 +131,138 @@ class DownloadFindingAidService extends DownloadService
     /**
      * Create PDF
      *
-     * @return PdfRenderer
+     * @return string
      */
-    public function createPDF(): PdfRenderer
+    public function createPDF(): string
     {
-        //Create PDF document and settings
-        $pdf = new PdfRenderer();
-        $pdf->setup();
-        $pdf->tcpdf->setFontSize(10);
+        if (version_compare(Webtrees::VERSION, '2.3', '>=')) {
 
-        //Load HTML and render
-        $html = $this->generateHtml(true);
-        $pdf->tcpdf->AddPage();
-        $pdf->tcpdf->writeHTML($html);
-        $pdf->tcpdf->lastPage();
+            //Create PDF document and settings
+            $renderer = new PdfRenderer();
+            $config = $this->getPdfConfig();
+            $renderer->setup($config);
 
-        return $pdf;
+            //Code from: Fisharebest\Webtrees\Report\PdfRenderer
+            //Last check: 2026-12-22
+            $tcpdf = new Tcpdf(
+                'pt',
+                true,
+                $config->font_subsetting,
+                $config->compression,
+                '',
+                null,
+                [
+                    // Keep remote resource loading disabled unless explicitly enabled.
+                    'allowedHosts' => [],
+                ],
+            );
+
+            // Emit page transparency groups only when the page actually blends.
+            $tcpdf->setPageTransparencyGroup('auto');
+
+            // Make PDF metadata deterministic for regression testing and reproducible output.
+            $timestamp = $config->timestamp->getTimestamp();
+            $unique_id = md5(json_encode($config));
+
+            $tcpdf->setDocCreationDate($timestamp);
+            $tcpdf->setDocModificationDate($timestamp);
+            $tcpdf->setFileId($unique_id);
+            $tcpdf->setDocumentId($unique_id);
+            $tcpdf->setProducerSuffix('');
+
+            $tcpdf->setRTL($config->rtl);
+            $tcpdf->setCreator($config->author);
+            $tcpdf->setAuthor($config->author);
+            $tcpdf->setTitle($config->title);
+            $tcpdf->setSubject($config->description);
+            $tcpdf->font->insert($tcpdf->pon, $config->font, '', 10.0);
+            $tcpdf->addPage([
+                'width' => $config->paper_width,
+                'height' => $config->paper_height,
+                'autobreak' => true,
+                'margin' => [
+                    'PL' => $config->left_margin,
+                    'PR' => $config->right_margin,
+                    'CT' => $config->top_margin,
+                    'CB' => $config->bottom_margin,
+                ],
+            ]);
+
+            //Load HTML and render
+            $tcpdf->addHTMLCell(
+                $this->generateHtml(true),
+                $config->left_margin,
+                $config->top_margin,
+                $config->paper_width - $config->left_margin - $config->right_margin
+            );
+
+            //Return the generated PDF as a string
+            return $tcpdf->getOutPDFString();
+        }
+        else {
+            //Create PDF document and settings
+            $pdf = new PdfRenderer();
+            $pdf->setup();
+            $pdf->tcpdf->setFontSize(10);
+
+            //Load HTML and render
+            $html = $this->generateHtml(true);
+            $pdf->tcpdf->AddPage();
+            $pdf->tcpdf->writeHTML($html);
+            $pdf->tcpdf->lastPage();
+
+            //Return the generated PDF as a string
+            return $pdf->tcpdf->Output('doc.pdf', 'S');
+        }
+    }
+
+    /**
+     * Get the PDF configuration
+     * (for tecnickcom/tc-lib-pdf in webtrees 2.3)
+     *
+     * @return Config
+     */
+    public function getPdfConfig(): Config
+    {
+        $author             = Webtrees::NAME . ' ' . Webtrees::VERSION;
+        $report_title       = I18N::translate('Finding Aid');
+        $report_description = I18N::translate('Finding Aid');
+        $timestamp          = Registry::timestampFactory()->now();
+        $font_subsetting    = true;
+        $compression        = true;
+
+        $page_size   = PaperSize::A4;
+        $page_width  = $page_size->width();
+        $page_height = $page_size->height();
+
+        //Code from: Fisharebest\Webtrees\Report\ParserGenerate
+        //Last check: 2026-12-22
+        $config = new Config(
+            $page_width,
+            $page_height,
+            18.0 * 72.0 / 25.4,
+            9.9 * 72.0 / 25.4,
+            26.8 * 72.0 / 25.4,
+            21.6 * 72.0 / 25.4,
+            4.9 * 72.0 / 25.4,
+            9.9 * 72.0 / 25.4,
+            PageOrientation::from('portrait'),
+            $page_size,
+            I18N::textDirection() === TextDirection::RTL,
+            // I18N: This is a report footer. %s is the name of the application.
+            I18N::translate('Generated by %s', $author),
+            $author,
+            $report_title,
+            $report_description,
+            I18N::textDirection() === TextDirection::RTL ? 'right' : 'left',
+            I18N::textDirection() === TextDirection::RTL ? '&rlm;' : '&lrm;',
+            'dejavusans',
+            $timestamp,
+            $font_subsetting,
+            $compression
+        );
+
+        return $config;
     }
 
     /**
